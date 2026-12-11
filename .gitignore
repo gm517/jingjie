@@ -15,6 +15,10 @@ project-model-cache/
 .idea/
 *.iml
 
+# Android Studio / Gradle 生成的项目级缓存
+cache-state.xml
+external_build_system/
+
 # 系统杂项
 .DS_Store
 Thumbs.db
