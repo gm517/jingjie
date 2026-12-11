@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">静界</string>
+    <string name="accessibility_label">静界 · 拦截服务</string>
+    <string name="accessibility_description">静界需要读取你当前打开应用的包名，才能在专注或屏蔽时段展示拦截页。它不读取屏幕内容，不联网，所有记录只存在本机。</string>
+    <string name="channel_focus">专注计时</string>
+    <string name="channel_focus_desc">专注倒计时常驻通知，用来让系统不回收计时服务。</string>
+    <string name="channel_plan">计划边界</string>
+    <string name="channel_plan_desc">计划开始与结束时的一句话提醒。</string>
+    <string name="channel_alert">提醒</string>
+    <string name="admin_description">开启后，卸载静界前必须先停用「静界 · 防卸载」，多一道摩擦。静界只声明锁屏策略，不会碰你的任何数据。</string>
+</resources>

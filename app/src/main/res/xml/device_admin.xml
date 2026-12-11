@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<device-admin xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-policies>
+        <!-- 只声明「锁屏」，不带擦除、不带密码策略：够用于卸载摩擦，不越界。 -->
+        <force-lock />
+    </uses-policies>
+</device-admin>
