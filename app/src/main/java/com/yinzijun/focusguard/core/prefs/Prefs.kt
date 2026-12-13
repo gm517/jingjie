@@ -25,6 +25,16 @@ object Prefs {
     private const val KEY_PASS_GATE = "pass_gate"
     private const val KEY_PASS_SENTENCE = "pass_sentence"
     private const val KEY_LOCK_AFTER = "lock_after"
+    private const val KEY_FOCUS_GROUP = "focus_group"
+    private const val KEY_FOCUS_MINUTES = "focus_minutes"
+    private const val KEY_FOCUS_BREAK = "focus_break"
+    private const val KEY_LOOP_ACTIVE = "loop_active"
+    private const val KEY_LOOP_ROUND = "loop_round"
+    private const val KEY_LOOP_ROUNDS = "loop_rounds"
+    private const val KEY_LOOP_MINUTES = "loop_minutes"
+    private const val KEY_LOOP_BREAK = "loop_break"
+    private const val KEY_LOOP_HARD = "loop_hard"
+    private const val KEY_LOOP_GROUP = "loop_group"
 
     private lateinit var sp: SharedPreferences
 
@@ -109,6 +119,55 @@ object Prefs {
         set(value) = sp.edit().putString(KEY_PASSCODE, value).apply()
 
     val hasPasscode: Boolean get() = passcode.isNotEmpty()
+
+    const val ALL_GROUPS = -1L
+
+    /** 上次一键专注选的分组。ALL_GROUPS 表示「全部受管 App」。 */
+    var focusGroupId: Long
+        get() = sp.getLong(KEY_FOCUS_GROUP, ALL_GROUPS)
+        set(value) = sp.edit().putLong(KEY_FOCUS_GROUP, value).apply()
+
+    /** 上次选的专注时长（分钟）。 */
+    var focusMinutes: Int
+        get() = sp.getInt(KEY_FOCUS_MINUTES, 25)
+        set(value) = sp.edit().putInt(KEY_FOCUS_MINUTES, value).apply()
+
+    /** 上次选的放松时长（分钟），0 表示不做放松。 */
+    var focusBreakMinutes: Int
+        get() = sp.getInt(KEY_FOCUS_BREAK, 5)
+        set(value) = sp.edit().putInt(KEY_FOCUS_BREAK, value).apply()
+
+    /**
+     * 循环状态。一段专注结束 → 放松 → 自动下一轮，直到轮数用完、进入睡眠时段，
+     * 或者用户点「结束循环」。必须落盘：进程被系统回收后要能接着原处继续。
+     */
+    var loopActive: Boolean
+        get() = sp.getBoolean(KEY_LOOP_ACTIVE, false)
+        set(value) = sp.edit().putBoolean(KEY_LOOP_ACTIVE, value).apply()
+
+    var loopRound: Int
+        get() = sp.getInt(KEY_LOOP_ROUND, 1)
+        set(value) = sp.edit().putInt(KEY_LOOP_ROUND, value).apply()
+
+    var loopRounds: Int
+        get() = sp.getInt(KEY_LOOP_ROUNDS, 4)
+        set(value) = sp.edit().putInt(KEY_LOOP_ROUNDS, value).apply()
+
+    var loopMinutes: Int
+        get() = sp.getInt(KEY_LOOP_MINUTES, 25)
+        set(value) = sp.edit().putInt(KEY_LOOP_MINUTES, value).apply()
+
+    var loopBreakMinutes: Int
+        get() = sp.getInt(KEY_LOOP_BREAK, 5)
+        set(value) = sp.edit().putInt(KEY_LOOP_BREAK, value).apply()
+
+    var loopHardMode: Boolean
+        get() = sp.getBoolean(KEY_LOOP_HARD, false)
+        set(value) = sp.edit().putBoolean(KEY_LOOP_HARD, value).apply()
+
+    var loopGroupId: Long
+        get() = sp.getLong(KEY_LOOP_GROUP, ALL_GROUPS)
+        set(value) = sp.edit().putLong(KEY_LOOP_GROUP, value).apply()
 
     /** 放行前的摩擦（等 10 秒 + 抄一句长句）。默认开启。 */
     var passGate: Boolean

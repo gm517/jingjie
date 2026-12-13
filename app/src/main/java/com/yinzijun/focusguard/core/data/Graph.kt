@@ -109,10 +109,23 @@ object Graph {
         }
     }
 
+    /**
+     * v5 → v6：一键专注可以只锁一个分组，并且专注结束后接一段放松。
+     * 老会话一律按「全部受管 App + 专注阶段」补齐，历史统计口径不变。
+     */
+    private val MIGRATION_5_6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `focus_session` ADD COLUMN `groupId` INTEGER")
+            db.execSQL(
+                "ALTER TABLE `focus_session` ADD COLUMN `phase` TEXT NOT NULL DEFAULT 'focus'"
+            )
+        }
+    }
+
     fun init(context: Context) {
         appContext = context.applicationContext
         db = Room.databaseBuilder(appContext, AppDatabase::class.java, "focusguard.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .build()
     }
 

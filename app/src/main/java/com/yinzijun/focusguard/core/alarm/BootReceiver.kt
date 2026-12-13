@@ -27,6 +27,12 @@ class BootReceiver : BroadcastReceiver() {
                 if (intent.action == Intent.ACTION_BOOT_COMPLETED && !Prefs.guardEnabled) {
                     Log.i(TAG, "自律模式关着，开机不做拦截")
                 }
+                // 开机前还在专注循环里：把倒计时接回来（系统可能拒绝后台拉起前台服务，失败只记日志）
+                if (Prefs.loopActive && Prefs.guardEnabled) {
+                    runCatching {
+                        com.yinzijun.focusguard.service.FocusSessionService.resume(context)
+                    }.onFailure { Log.w(TAG, "专注循环未能恢复", it) }
+                }
             }
         }
     }

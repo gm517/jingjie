@@ -5,6 +5,8 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,6 +62,7 @@ import com.yinzijun.focusguard.ui.common.rememberPermissionAction
 import kotlinx.coroutines.delay
 
 private val DURATIONS = listOf(15, 25, 45, 60)
+private val BREAKS = listOf(5, 10, 15)
 
 @Composable
 fun HomeScreen(modifier: Modifier = Modifier) {
@@ -68,7 +71,9 @@ fun HomeScreen(modifier: Modifier = Modifier) {
     val repo = remember { Graph.guardRepository }
 
     var status by remember { mutableStateOf(PermissionChecker.snapshot(context)) }
-    var minutes by rememberSaveable { mutableIntStateOf(25) }
+    var minutes by rememberSaveable { mutableIntStateOf(Prefs.focusMinutes) }
+    var breakMinutes by rememberSaveable { mutableIntStateOf(Prefs.focusBreakMinutes) }
+    var groupId by rememberSaveable { mutableLongStateOf(Prefs.focusGroupId) }
     var hardMode by rememberSaveable { mutableStateOf(Prefs.hardMode) }
     var receipt by remember { mutableStateOf<Int?>(null) }
     var askPasscodeOff by remember { mutableStateOf(false) }
@@ -77,6 +82,9 @@ fun HomeScreen(modifier: Modifier = Modifier) {
     val managedCount by remember { Graph.appRepository.observeManagedCount() }
         .collectAsState(initial = 0)
     val session by GuardState.session.collectAsState()
+    val loop by GuardState.loop.collectAsState()
+    val groups by remember { Graph.groupRepository.observeSummaries() }
+        .collectAsState(initial = emptyList())
     val guardEnabled by GuardState.enabled.collectAsState()
     val sleepEnabled by GuardState.sleepEnabled.collectAsState()
     val sleepActive by GuardState.sleepActive.collectAsState()
@@ -85,6 +93,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
     var blockedToday by remember { mutableIntStateOf(0) }
     var passedToday by remember { mutableIntStateOf(0) }
     var focusMsToday by remember { mutableLongStateOf(0L) }
+    var breakMsToday by remember { mutableLongStateOf(0L) }
     var weeklyPassed by remember { mutableIntStateOf(0) }
     var weeklyLateNight by remember { mutableIntStateOf(0) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -93,14 +102,9 @@ fun HomeScreen(modifier: Modifier = Modifier) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 status = PermissionChecker.snapshot(context)
-                // 如果上一次会话还在进行中（进程被系统回收过），把前台服务和倒数接回来
-                val active = GuardState.session.value
-                if (active != null) {
-                    val remaining = active.endsAt - System.currentTimeMillis()
-                    if (remaining > 0) {
-                        val minutes = ((remaining + 59_999) / 60_000).toInt()
-                        FocusSessionService.start(context, minutes, active.hardMode)
-                    }
+                // 上一次会话还在，或循环还没结束（进程被系统回收过），把前台服务和倒数接回来
+                if (GuardState.session.value != null || Prefs.loopActive) {
+                    FocusSessionService.resume(context)
                 }
             }
         }
@@ -114,6 +118,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
             now = System.currentTimeMillis()
             GuardState.tickSleepWindow(now)
             focusMsToday = repo.focusMillisToday()
+            breakMsToday = repo.breakMillisToday()
             // 权限可能在别的入口被改（系统设置、adb、无障碍被系统回收），首页停留时也要跟上
             if (ticks++ % 2 == 0) status = PermissionChecker.snapshot(context)
             delay(1000)
@@ -279,6 +284,14 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                         StatCell(value = blockedToday.toString(), unit = "次拦截", modifier = Modifier.weight(1f))
                         StatCell(value = passedToday.toString(), unit = "次放行", modifier = Modifier.weight(1f))
                     }
+                    if (breakMsToday > 0) {
+                        Text(
+                            text = "放松 ${breakMsToday / 60_000L} 分钟 · 不计入专注",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 10.dp)
+                        )
+                    }
                     if (weeklyPassed > 0) {
                         Text(
                             text = "本周放行 $weeklyPassed 次" +
@@ -299,67 +312,155 @@ fun HomeScreen(modifier: Modifier = Modifier) {
 
                     if (session != null) {
                         val active = session!!
+                        val isBreak = active.isBreak
                         val remaining = (active.endsAt - now).coerceAtLeast(0L)
                         Text(
-                            text = "还剩 ${TimeUtil.formatRemaining(remaining)}",
+                            text = (if (isBreak) "放松中，还剩 " else "还剩 ") +
+                                TimeUtil.formatRemaining(remaining),
                             style = MaterialTheme.typography.displaySmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = if (isBreak) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
                             modifier = Modifier.padding(top = 12.dp)
                         )
                         Text(
-                            text = "计划 ${active.plannedMinutes} 分钟" +
-                                if (active.hardMode) " · 硬模式" else "",
+                            text = if (isBreak) {
+                                "第 ${loop.round}/${loop.rounds} 轮 · 这段什么都能用，结束后自动接下一轮"
+                            } else {
+                                "第 ${loop.round}/${loop.rounds} 轮 · 计划 ${active.plannedMinutes} 分钟" +
+                                    (active.groupId?.let { " · ${GuardState.groupLabel(it)}" }
+                                        ?: " · 全部受管") +
+                                    if (active.hardMode) " · 硬模式" else ""
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp)
                         )
-                        LongPressToEnd(
-                            modifier = Modifier.padding(top = 18.dp),
-                            onComplete = {
-                                val spent = active.elapsedMinutes()
-                                FocusSessionService.stop(context)
-                                receipt = spent
+                        if (isBreak) {
+                            Text(
+                                text = "睡眠屏蔽、定时计划、额度仍然生效。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 8.dp)
+                            )
+                            Button(
+                                onClick = { FocusSessionService.skipBreak(context) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 16.dp)
+                            ) {
+                                Text("跳过放松，直接下一轮")
                             }
-                        )
+                            TextButton(
+                                onClick = { FocusSessionService.endLoop(context) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("结束这一轮循环")
+                            }
+                        } else {
+                            LongPressToEnd(
+                                modifier = Modifier.padding(top = 18.dp),
+                                onComplete = {
+                                    val spent = active.elapsedMinutes()
+                                    FocusSessionService.endLoop(context)
+                                    receipt = spent
+                                }
+                            )
+                        }
                     } else {
                         Text(
-                            text = "选一个时长，这段时间里被管控的应用会被拦在门外。",
+                            text = "选一个分组和时长，这轮只锁这个分组；走完给一段放松，然后自动接下一轮。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 6.dp)
                         )
 
+                        Text(
+                            text = "专注时长",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 14.dp)
+                        )
                         Row(
-                            modifier = Modifier.padding(top = 12.dp),
+                            modifier = Modifier.padding(top = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             DURATIONS.forEach { value ->
-                                val selected = minutes == value
-                                Surface(
-                                    onClick = { minutes = value },
-                                    shape = MaterialTheme.shapes.large,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHigh
-                                    },
-                                    contentColor = if (selected) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(vertical = 12.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = "$value 分",
-                                            style = MaterialTheme.typography.labelLarge
-                                        )
+                                ChoiceChip(
+                                    text = "$value 分",
+                                    selected = minutes == value,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        minutes = value
+                                        Prefs.focusMinutes = value
                                     }
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "锁定分组",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 14.dp)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .padding(top = 8.dp)
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ChoiceChip(
+                                text = "全部受管",
+                                selected = groupId == Prefs.ALL_GROUPS,
+                                onClick = {
+                                    groupId = Prefs.ALL_GROUPS
+                                    Prefs.focusGroupId = groupId
                                 }
+                            )
+                            groups.forEach { summary ->
+                                ChoiceChip(
+                                    text = summary.group.name,
+                                    selected = groupId == summary.group.id,
+                                    onClick = {
+                                        groupId = summary.group.id
+                                        Prefs.focusGroupId = groupId
+                                    }
+                                )
+                            }
+                        }
+                        if (groups.isEmpty()) {
+                            Text(
+                                text = "还没有分组。先去「分组」页把要管的 App 收进来。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
+
+                        Text(
+                            text = "放松时长",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 14.dp)
+                        )
+                        Row(
+                            modifier = Modifier.padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            BREAKS.forEach { value ->
+                                ChoiceChip(
+                                    text = "$value 分",
+                                    selected = breakMinutes == value,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        breakMinutes = value
+                                        Prefs.focusBreakMinutes = value
+                                    }
+                                )
                             }
                         }
 
@@ -388,7 +489,14 @@ fun HomeScreen(modifier: Modifier = Modifier) {
 
                         Button(
                             onClick = {
-                                FocusSessionService.start(context, minutes, hardMode)
+                                FocusSessionService.start(
+                                    context = context,
+                                    minutes = minutes,
+                                    hardMode = hardMode,
+                                    groupId = groupId,
+                                    breakMinutes = breakMinutes,
+                                    rounds = 4
+                                )
                             },
                             enabled = requiredMissing.isEmpty() && guardEnabled,
                             modifier = Modifier
@@ -398,11 +506,18 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                             Text(
                                 when {
                                     !guardEnabled -> "自律模式关着，先打开再开始"
-                                    requiredMissing.isEmpty() -> "开始 $minutes 分钟专注"
+                                    requiredMissing.isEmpty() ->
+                                        "开始 $minutes 分钟专注 · 放松 $breakMinutes 分钟"
                                     else -> "先补齐必需权限"
                                 }
                             )
                         }
+                        Text(
+                            text = "最多 4 轮；撞上睡眠时段、或你点「结束循环」就停。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
                     }
                 }
             }
@@ -552,6 +667,37 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                 if (GuardState.session.value != null) FocusSessionService.stop(context)
             }
         )
+    }
+}
+
+@Composable
+private fun ChoiceChip(
+    text: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(text = text, style = MaterialTheme.typography.labelLarge)
+        }
     }
 }
 

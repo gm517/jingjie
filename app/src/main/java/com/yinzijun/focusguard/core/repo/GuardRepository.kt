@@ -16,11 +16,18 @@ class GuardRepository(
 
     suspend fun activeSession(): FocusSession? = sessionDao.activeSession()
 
-    suspend fun startSession(minutes: Int, hardMode: Boolean): FocusSession {
+    suspend fun startSession(
+        minutes: Int,
+        hardMode: Boolean,
+        groupId: Long? = null,
+        phase: String = FocusSession.PHASE_FOCUS
+    ): FocusSession {
         val session = FocusSession(
             startedAt = System.currentTimeMillis(),
             plannedMinutes = minutes,
-            hardMode = hardMode
+            hardMode = hardMode,
+            groupId = groupId,
+            phase = phase
         )
         val id = sessionDao.insert(session)
         return session.copy(id = id)
@@ -33,6 +40,10 @@ class GuardRepository(
     suspend fun recentSessions(limit: Int = 10): List<FocusSession> = sessionDao.recent(limit)
 
     suspend fun focusMillisToday(): Long = sessionDao.focusMillisBetween(
+        TimeUtil.dayStart(), TimeUtil.dayEnd()
+    )
+
+    suspend fun breakMillisToday(): Long = sessionDao.breakMillisBetween(
         TimeUtil.dayStart(), TimeUtil.dayEnd()
     )
 

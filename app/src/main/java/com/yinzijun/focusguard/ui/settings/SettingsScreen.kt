@@ -137,7 +137,7 @@ fun SettingsScreen(onReplayOnboarding: () -> Unit) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(text = "关于", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = "静界 0.6.2（多设备同步已接入云端 + 只读锁 + 应用锁 + 精确闹钟 + 放行摩擦 + 宽限时段）",
+                    text = "静界 0.6.3（分组专注 + 放松循环 + 多设备同步 + 应用锁 + 精确闹钟 + 放行摩擦）",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp)

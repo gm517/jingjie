@@ -285,7 +285,8 @@ private fun BlockScreen(
                     isPlan -> detail ?: "现在是屏蔽计划时段"
                     else -> {
                         val remain = session?.let { (it.endsAt - now).coerceAtLeast(0L) } ?: 0L
-                        "专注还剩 ${TimeUtil.formatRemaining(remain)}"
+                        val head = detail?.let { "专注「$it」还剩" } ?: "专注还剩"
+                        "$head ${TimeUtil.formatRemaining(remain)}"
                     }
                 },
                 style = MaterialTheme.typography.bodyMedium,

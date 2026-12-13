@@ -156,14 +156,15 @@ class SyncManager(
                 token,
                 sessions.mapNotNull { s ->
                     val end = s.endedAt ?: return@mapNotNull null
+                    val isBreak = s.phase == com.yinzijun.focusguard.core.data.entity.FocusSession.PHASE_BREAK
                     SyncRow(
                         clientId = "$deviceId:f${s.id}",
                         userId = userId,
                         deviceId = deviceId,
                         deviceName = deviceName,
-                        kind = "FOCUS",
+                        kind = if (isBreak) "RELAX" else "FOCUS",
                         packageName = "",
-                        label = "专注",
+                        label = if (isBreak) "放松" else "专注",
                         atMs = s.startedAt,
                         minutes = (((end - s.startedAt) / 60_000L).toInt()).coerceAtLeast(0)
                     )
