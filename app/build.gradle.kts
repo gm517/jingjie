@@ -8,12 +8,21 @@ plugins {
 
 // Supabase 的地址与 anon key 只放 local.properties（不进版本库），代码里通过 BuildConfig 读。
 // 留空时 App 的多设备同步整块灰掉，行为与纯本地版完全一致。
+// 出「纯本地公开版」时加 -PnoSync=true：不带任何云端配置，发给别人也不会用掉你的 Supabase 额度。
 val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
-val supabaseUrl: String = localProps.getProperty("SUPABASE_URL")?.trim().orEmpty()
-val supabaseKey: String = localProps.getProperty("SUPABASE_ANON_KEY")?.trim().orEmpty()
+val noSync: Boolean = (findProperty("noSync") as String?)?.toBoolean() == true
+val supabaseUrl: String = if (noSync) "" else localProps.getProperty("SUPABASE_URL")?.trim().orEmpty()
+val supabaseKey: String = if (noSync) "" else localProps.getProperty("SUPABASE_ANON_KEY")?.trim().orEmpty()
+
+// 正式签名：keystore 放工程外（用户目录），密码只存在本机的 local.properties 里，不进版本库
+val storeFilePath: String = localProps.getProperty("JINGJIE_STORE_FILE")?.trim().orEmpty()
+val storePass: String = localProps.getProperty("JINGJIE_STORE_PASSWORD")?.trim().orEmpty()
+val keyAliasName: String = localProps.getProperty("JINGJIE_KEY_ALIAS")?.trim().orEmpty()
+val keyPass: String = localProps.getProperty("JINGJIE_KEY_PASSWORD")?.trim().orEmpty()
+val hasReleaseKey: Boolean = storeFilePath.isNotEmpty() && rootProject.file(storeFilePath).exists() && storePass.isNotEmpty()
 
 android {
     namespace = "com.yinzijun.focusguard"
@@ -24,16 +33,28 @@ android {
         applicationId = "com.yinzijun.focusguard"
         minSdk = 33
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.6.3"
+        versionCode = 4
+        versionName = "0.7.0"
 
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseKey\"")
     }
 
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = rootProject.file(storeFilePath)
+                storePassword = storePass
+                keyAlias = keyAliasName
+                keyPassword = keyPass
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (hasReleaseKey) signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

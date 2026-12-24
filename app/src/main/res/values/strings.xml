@@ -9,4 +9,6 @@
     <string name="channel_plan_desc">计划开始与结束时的一句话提醒。</string>
     <string name="channel_alert">提醒</string>
     <string name="admin_description">开启后，卸载静界前必须先停用「静界 · 防卸载」，多一道摩擦。静界只声明锁屏策略，不会碰你的任何数据。</string>
+    <string name="widget_label">静界 · 今日专注</string>
+    <string name="widget_description">显示今天的专注分钟、拦截与放行次数，以及此刻是否在专注 / 放松中。点一下打开静界。</string>
 </resources>

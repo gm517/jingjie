@@ -1,12 +1,14 @@
 package com.yinzijun.focusguard.core.repo
 
 import com.yinzijun.focusguard.core.data.EventDao
+import com.yinzijun.focusguard.core.data.Graph
 import com.yinzijun.focusguard.core.data.SessionDao
 import com.yinzijun.focusguard.core.data.entity.BlockEvent
 import com.yinzijun.focusguard.core.data.entity.FocusSession
 import com.yinzijun.focusguard.core.data.entity.HeatCell
 import com.yinzijun.focusguard.core.data.entity.PackageCount
 import com.yinzijun.focusguard.core.util.TimeUtil
+import com.yinzijun.focusguard.widget.JingjieWidget
 import kotlinx.coroutines.flow.Flow
 
 class GuardRepository(
@@ -30,11 +32,13 @@ class GuardRepository(
             phase = phase
         )
         val id = sessionDao.insert(session)
+        JingjieWidget.refresh(Graph.context)
         return session.copy(id = id)
     }
 
     suspend fun finishSession(id: Long, early: Boolean) {
         sessionDao.finish(id, System.currentTimeMillis(), early)
+        JingjieWidget.refresh(Graph.context)
     }
 
     suspend fun recentSessions(limit: Int = 10): List<FocusSession> = sessionDao.recent(limit)
@@ -53,7 +57,8 @@ class GuardRepository(
         action: String,
         mode: String,
         sessionId: Long? = null,
-        passMinutes: Int = 0
+        passMinutes: Int = 0,
+        passReason: String = ""
     ) {
         eventDao.insert(
             BlockEvent(
@@ -63,13 +68,21 @@ class GuardRepository(
                 action = action,
                 mode = mode,
                 sessionId = sessionId,
-                passMinutes = passMinutes
+                passMinutes = passMinutes,
+                passReason = passReason
             )
         )
+        JingjieWidget.refresh(Graph.context)
     }
 
     suspend fun blockedTodayFor(packageName: String): Int =
         eventDao.blockedCountFor(packageName, TimeUtil.dayStart(), TimeUtil.dayEnd())
+
+    suspend fun blockedTodayCount(): Int =
+        eventDao.countBlocked(TimeUtil.dayStart(), TimeUtil.dayEnd())
+
+    suspend fun passedTodayCount(): Int =
+        eventDao.countPassed(TimeUtil.dayStart(), TimeUtil.dayEnd())
 
     fun observeBlockedToday(): Flow<Int> =
         eventDao.observeBlockedCount(TimeUtil.dayStart(), TimeUtil.dayEnd())

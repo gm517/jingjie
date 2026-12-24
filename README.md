@@ -6,7 +6,9 @@
 
 ## 下载安装
 
-**[⬇ 下载 0.6.3 APK](https://github.com/gm517/jingjie/releases/latest)**（35.6 MB，debug 包，直接装）
+**[⬇ 下载 0.7.0 APK](https://github.com/gm517/jingjie/releases/latest)**（28 MB，正式签名，直接装）
+
+> 公开仓库发布的这一版是**纯本地版**：没有内置任何云端地址，不联网、不消耗任何人的服务器额度；记录全部留在本机。想用「多设备同步」请按下面「多设备同步」一节的步骤自建一个自己的 Supabase 再编译。
 
 装完打开 App，按首页「防护状态」逐项开启权限即可。**无障碍服务**是拦截能力的唯一来源，缺它整个 App 等于装饰；「显示在其他应用上层」是拦截页能否盖住目标 App 的前提。
 
@@ -25,9 +27,13 @@
 - **分组管控**：读本机已装应用，自己建分组（社交 / 短视频 / 游戏），一次性管一组，不用逐个设
 - **定时屏蔽**：自定义计划名与起止时间，重复规则支持工作日、周末、自选星期，到点自动开、到点自动解
 - **弹性额度**：给分组或单个 App 配额度 —— 单次会话时长或每日总限额，用完锁死
-- **一键专注**：先选只锁哪个分组，25/45/60 分钟一轮，走完给一段 5/10/15 分钟的放松，自动接下一轮，最多 4 轮
+- **一键专注**：先选只锁哪个分组，15/25/45/60 分钟一轮（默认 25），走完给一段 5/10/15 分钟的放松，自动接下一轮，最多 4 轮
 - **拦截页**：被拦时告诉你「现在在专注哪个分组、还剩多久」，可关掉 App，或付出一点摩擦换 5/15 分钟放行；文案可以自定义
+- **放行摩擦三选一**：等待 10 秒之后，从「抄一遍长句 / 解一道数学题 / 写一句至少 10 个字的理由」里选一种；写的理由会跟着放行记录一起存下来
 - **自律看板**：今日概览（专注分钟 / 拦截次数 / 最常被点开的 App）、7×24 拦截热力图、App 用时排行、专注时间轴
+- **本周报告**：看板顶部一句话结论（「本周放行 N 次，其中 M 次在 23 点后」）+ 本周专注对比上周、拦截次数、最常被拦 App、复犯率（放行后 30 分钟内又被拦下的比例）
+- **主屏小组件**：今日专注分钟、拦截/放行次数、此刻状态（专注中 / 放松中 / 空闲），点一下打开首页的一键专注
+- **长按图标快捷方式**：两条——「开始专注」（沿用上次的分组与时长）、「结束循环」
 - **纯本地**：所有使用记录与配置存在本机；可选登录后做多设备同步，不登录一个字节都不上传
 
 ## 技术概况
@@ -52,9 +58,14 @@ M0 – M5 已完成（骨架 + 权限向导 + 防护自检 + 分组 + 一键专�
 - 循环状态全部落盘：进程被系统杀掉、手机重启之后，打开 App 能把倒计时和当前阶段接回来（服务里有心跳，按数据库里的会话状态推进，不依赖某个协程活着）
 - 0.6.3 真机修复：OriginOS 把无障碍服务存成短名 `包名/.类名`，原来用全名做字符串比较会误判成「未开启」，改为先查 `AccessibilityManager` 的已启用列表、再逐条 `unflattenFromString` 比对设置值
 
-### 待办（下次更新）
+0.7.0 是日常体验的一轮补齐：
 
-- [ ] 放松阶段的通知栏补一个「跳过放松」按钮（现在只有「结束循环」，跳过要回 App 点卡片）
+- **放行摩擦三选一**：设置里在「抄一遍长句 / 解一道数学题 / 写一句至少 10 个字的理由」里选一种，等待 10 秒三种都保留；数学题答错换一道新题重来，不扣本轮放行次数；写下的理由落库（`block_event.passReason`，DB 升到 v7），在看板时间轴的「今天的放行」里能看到当时写了什么
+- **看板「本周报告」卡**：一句话结论「本周放行 N 次，其中 M 次在 23 点后」+ 本周专注分钟（与上周对比）、拦截次数、最常被拦 App、复犯率（放行后 30 分钟内同一 App 又被拦下的比例）
+- **主屏小组件**：今日专注分钟 + 拦截/放行次数 + 此刻状态（专注中·某分组·剩多久 / 放松中 / 空闲）；点一下打开首页；状态一变主动刷新，另有 30 分钟兜底
+- **长按图标快捷方式**：「开始专注」按上次选的分组、时长、放松时长与硬模式直接开始；「结束循环」一条搞定；改选项后快捷方式标签跟着变
+- **正式签名与纯本地公开版**：Release 包改用正式签名密钥（keystore 在工程外，密码只在本机 `local.properties`，不进 git）；GitHub 发布的包用 `-PnoSync=true` 编译，Supabase 地址与 anon key 留空，陌生人下载不消耗作者额度
+- 另外核对了 0.6.3 的待办：「放松通知栏的跳过放松按钮」在 0.6.3 代码里其实已经实现（`FocusSessionService` 的 break 通知带两个 action），这次在模拟器上实测通过并删掉了误记的待办
 
 ## 多设备同步（0.6.0，可选）
 
@@ -68,6 +79,8 @@ M0 – M5 已完成（骨架 + 权限向导 + 防护自检 + 分组 + 一键专�
 
 ### 开通步骤（三步，约 5 分钟）
 
+> 从 GitHub 下载的公开包是**纯本地版**（没配云端地址，同步卡片是关的）。要用同步，自己建一个 Supabase 项目再把地址和 key 编进自己的包：
+
 1. 注册 [supabase.com](https://supabase.com) → New project（Region 选 Singapore 更快），等它初始化完
 2. 左侧 SQL Editor → New query → 把仓库根目录的 `supabase_schema.sql` 整段粘进去 → Run
 3. Project Settings → API 里复制 **Project URL** 和 **anon public key**，填进 `local.properties`：
@@ -77,7 +90,13 @@ SUPABASE_URL=https://xxxxxxxx.supabase.co
 SUPABASE_ANON_KEY=eyJhbGciOi...
 ```
 
-然后重新编译安装。两台设备都走这三步（第 2 步只需做一次），在设置页「多设备同步」里用同一个邮箱注册/登录即可。
+然后编译安装（不带 `-PnoSync=true` 就会把这两个值打进包里）：
+
+```powershell
+.\gradlew.bat :app:assembleRelease
+```
+
+两台设备都走这三步（第 2 步只需做一次），在设置页「多设备同步」里用同一个邮箱注册/登录即可。
 
 > anon key 是设计上可公开的客户端密钥，真正的隔离靠 RLS 策略，所以它能出现在客户端里；**service_role key 绝对不能填**。
 >
@@ -127,8 +146,14 @@ SUPABASE_ANON_KEY=eyJhbGciOi...
 
 ```powershell
 $env:JAVA_HOME='C:\Program Files\Android\Android Studio\jbr'
-.\gradlew.bat :app:assembleDebug
+.\gradlew.bat :app:assembleDebug                                            # 开发调试包
+.\gradlew.bat :app:assembleRelease -PnoSync=true                            # 纯本地公开版（不带任何云端配置）
+.\gradlew.bat :app:assembleRelease                                          # 带本机 local.properties 里的 Supabase 配置
 ```
+
+- **正式签名**：`app/build.gradle.kts` 从 `local.properties` 读 `JINGJIE_STORE_FILE / JINGJIE_STORE_PASSWORD / JINGJIE_KEY_ALIAS / JINGJIE_KEY_PASSWORD`；keystore 放在工程外，四项缺任一项就退回 debug 签名。这些值和 `SUPABASE_*` 一样不进版本库。
+- **纯本地公开版**：加 `-PnoSync=true` 编译时 `SUPABASE_URL` 与 `SUPABASE_ANON_KEY` 强制为空，App 里同步卡片显示「这一版没有配置云端地址，同步功能是关的」，不发一个网络请求。
+- 产物：`app/build/outputs/apk/debug/app-debug.apk`、`app/build/outputs/apk/release/app-release.apk`
 
 本机工具链：AGP 9.5.3（内置 Kotlin，勿再应用 `org.jetbrains.kotlin.android`）、Kotlin Compose 编译器插件 2.2.10、KSP 2.3.15、Gradle 9.6、JDK 25（Android Studio JBR）、SDK 平台 android-37.2、build-tools 36.0.0、Room 2.8.5、Compose BOM 2026.12.00。
 
@@ -147,7 +172,7 @@ $env:JAVA_HOME='C:\Program Files\Android\Android Studio\jbr'
 
 - **拦截页由无障碍服务拉起全屏 Activity**，前提是持有 `SYSTEM_ALERT_WINDOW`——这是官方列明的后台启动 Activity 豁免条件。
 - **前台服务只从前台启动**（用户点「开始专注」），不走后台启动，避开 Android 15+ 对后台启动前台服务的收紧。
-- **应用没有 INTERNET 权限**，分组、专注、拦截记录全部落本地库。
+- **默认不联网**：Manifest 声明了 `INTERNET`（同步用），但只有你在「多设备同步」里主动登录后才会访问 Supabase；不登录时分组、专注、拦截记录全部只在本机。公开仓库的纯本地版把云端配置留空，同步入口直接关闭，一个网络请求都不发。
 - **App 与分组一对一**（`app_entry.groupId` 可空外键，未分组即不受管），不做多对多，避免同一 App 被两套规则同时命中。
 - 分组删除时组内 App 只回到「未分组」（外键 `ON DELETE SET NULL`），不卸载、不丢数据。
 - 拦截判定顺序（从高到低）：**一键专注 > 弹性额度 > 定时计划 > 固定睡眠时段**。额度超额时 0 放行，页面只剩「关掉」；App 级额度规则覆盖其所属分组的规则。
@@ -159,18 +184,18 @@ $env:JAVA_HOME='C:\Program Files\Android\Android Studio\jbr'
 - 拦截判定顺序：未分组 → 放行；既无专注又不在睡眠时段 → 放行；同一 App 仍在放行有效期内 → 放行；否则拦截。（自 M4/M5 起由上面「优先级」那条取代）
 - 通知权限是 Android 13+ 的运行时权限，必须在 App 内请求：拿不到时前台服务照常跑，但通知栏里完全看不到倒计时（系统把该应用的通知判为 off）。
 
-## 数据表（Room v5，`focusguard.db`）
+## 数据表（Room v7，`focusguard.db`）
 
 - `group_def(id, name, colorHex, sortOrder, createdAt)`
 - `app_entry(packageName PK, label, groupId FK→group_def ON DELETE SET NULL, isSystem, updatedAt)`
-- `focus_session(id, startedAt, plannedMinutes, endedAt?, endedEarly, hardMode, synced)`（v5 加 `synced`）
-- `block_event(id, packageName, label, at, action, mode, sessionId?, passMinutes, synced)`，索引 `at`、`packageName`（v5 加 `synced`）
+- `focus_session(id, startedAt, plannedMinutes, endedAt?, endedEarly, hardMode, synced, groupId?, phase)`（v5 加 `synced`，v6 加 `groupId`、`phase`：`focus` / `break`）
+- `block_event(id, packageName, label, at, action, mode, sessionId?, passMinutes, synced, passReason)`，索引 `at`、`packageName`（v5 加 `synced`，v7 加 `passReason`：写理由摩擦时填的那句话）
 - `schedule_plan(id, name, startMinute, endMinute, daysMask, enabled, createdAt, mode)`（v3 建表，v4 加 `mode`）
 - `quota_rule(id, targetType, targetKey, sessionMinutes, dailyMinutes)`，唯一索引 `targetType + targetKey`（v3 新增）
 - `remote_event(clientId PK, deviceId, deviceName, kind, packageName, label, at, minutes)`（v5 新增，只存「另一台设备」的记录，本机记录不进这张表）
 - 投影 `GroupSummary(group + appCount)` 供分组列表显示计数
 
-`action` 取 `BLOCKED / CLOSED / PASSED`，`mode` 取 `FOCUS / SLEEP / PLAN / QUOTA`。迁移：`MIGRATION_1_2`（加 `focus_session`、`block_event`）、`MIGRATION_2_3`（加 `schedule_plan`、`quota_rule` + 唯一索引）、`MIGRATION_3_4`（`schedule_plan` 加 `mode`）、`MIGRATION_4_5`（两张流水表加 `synced` + 建 `remote_event`），升级不丢分组与历史。`mode` 取 `BLOCK`（屏蔽）/ `ALLOW`（宽限）。
+`action` 取 `BLOCKED / CLOSED / PASSED`，`mode` 取 `FOCUS / SLEEP / PLAN / QUOTA`。迁移：`MIGRATION_1_2`（加 `focus_session`、`block_event`）、`MIGRATION_2_3`（加 `schedule_plan`、`quota_rule` + 唯一索引）、`MIGRATION_3_4`（`schedule_plan` 加 `mode`）、`MIGRATION_4_5`（两张流水表加 `synced` + 建 `remote_event`）、`MIGRATION_5_6`（`focus_session` 加 `groupId`、`phase`）、`MIGRATION_6_7`（`block_event` 加 `passReason`），升级不丢分组与历史。`mode` 取 `BLOCK`（屏蔽）/ `ALLOW`（宽限）。
 
 `daysMask` 位定义：bit0 周一 … bit6 周日，常量 `WORKDAYS=0b0011111`、`WEEKEND=0b1100000`、`EVERYDAY=0b1111111`。`targetType` 取 `APP`（key = 包名）或 `GROUP`（key = 分组 id 字符串）。
 
@@ -200,6 +225,10 @@ $env:JAVA_HOME='C:\Program Files\Android\Android Studio\jbr'
 - 放行摩擦的句子做成 `Prefs.pass_sentence`（可自定义），顺带解决了模拟器上 `adb shell input text` 打不出中文没法过抄写关的测试难题。
 - 同步层踩的第一个坑：`rememberCoroutineScope()` 是主线程调度器，阻塞式 OkHttp 直接调用会抛 `NetworkOnMainThreadException`（它的 message 还是 null，界面上只显示一句「登录失败」）。修法是 `SyncManager` 里所有网络方法统一 `withContext(Dispatchers.IO)`，别指望调用方记得切线程。
 - 同步联调用了本机一个假 Supabase（PowerShell 起 TcpListener 监听 127.0.0.1:8799，模拟器经 `10.0.2.2` 访问）：能验证登录、批量上传的 JSON 结构、拉取解析与「今天各设备」的聚合；RLS 这种真正由 Postgres 负责的部分只能等真项目验证。明文 http 只在那次联调时临时开了 `usesCleartextTraffic`，已移除。
+- 小组件用 AppWidgetProvider + RemoteViews（没引 Glance）：刷新时机有两路——`GuardRepository` 写会话/流水、切换自律模式、服务切阶段时主动推一次，另外系统每 30 分钟调一次 `onUpdate` 兜底；小组件里不放「开始专注」按钮，点击只打开首页，避免在桌面上误触直接锁机。
+- 长按图标的快捷方式用 `ShortcutManagerCompat.setDynamicShortcuts`，Intent 走已经 export 的 MainActivity（自定义 action），在 `onCreate` / `onNewIntent` 里分发后把 action 改成 `MAIN` 再 `finish()`，不额外暴露广播接口。
+- `adb shell` 不能启动未导出的 FocusSessionService（`Requires permission not exported`），模拟器又是 production build 不能 `adb root`；验证 1 分钟短循环时是靠 `run-as` 改 `shared_prefs/focusguard_prefs.xml` 里的 `focus_minutes / focus_break`，`am force-stop` 之后再用 `settings put secure enabled_accessibility_services` 把无障碍补回来。注意 adb shell 里 `run-as ... sh -c 'cat > 文件'` 的引号必须整段作为单个参数传，否则 `>` 会被外层 shell 吃掉变成 Permission denied。
+- 0.7.0 模拟器实测时 `am force-stop` 后无障碍被系统清掉，首页显示「不可拦截」；重新 `settings put secure enabled_accessibility_services 包名/包名.service.FocusAccessibilityService` + `accessibility_enabled 1` 即可恢复，不用重装。
 
 ## 代码结构
 
@@ -227,6 +256,9 @@ app/src/main/java/com/yinzijun/focusguard/
 ├── service/
 │   ├── FocusAccessibilityService.kt   监听前台包名 → 问 GuardState → 拉起拦截页
 │   └── FocusSessionService.kt         专注会话前台服务（倒计时通知、到点结算）
+├── widget/
+│   ├── JingjieWidgetProvider.kt       主屏小组件（今日专注 / 拦截放行 / 此刻状态）
+│   └── Shortcuts.kt                   长按图标的动态快捷方式（开始专注 / 结束循环）
 └── ui/
     ├── FocusGuardRoot.kt      向导 / 锁屏 / 主界面的切换
     ├── adaptive/AppScaffold.kt 手机底部导航 + 平板导航轨
@@ -244,10 +276,10 @@ app/src/main/java/com/yinzijun/focusguard/
 ## 待办（对标同类开源项目后筛出的候选）
 
 - 网页与短视频流阻断（Chrome / YouTube Shorts / Reels），目前只按 App 粒度
+- 放行摩擦再加两种：扫二维码 / 碰 NFC 标签
+- Intent API：让桌面快捷方式或其他 App 调用「开始专注某分组」「结束循环」
 - 同步第二阶段：规则（分组/计划/额度）跟随账号下发，冲突按「最后修改时间」定
 - 同步第三阶段：跨设备合并扣减额度（两台设备合计超限一起拦），需要服务器权威计数
 - 数据导出 / 备份，换机时带走 90 天记录
-- 主屏小组件（今日专注分钟 / 剩余额度）
-- 复犯率指标与周报（已在 M3 设计里留了口径，尚未做界面）
 - 30 分钟全局暂停一档（目前只能整体关自律模式）
 - 平板「规则」页双栏细化（现在只是 padding 差异）

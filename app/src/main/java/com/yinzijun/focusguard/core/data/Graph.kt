@@ -122,10 +122,19 @@ object Graph {
         }
     }
 
+    /** v6 → v7：放行摩擦支持「写一句理由」，理由跟着放行流水一起存下来。 */
+    private val MIGRATION_6_7 = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `block_event` ADD COLUMN `passReason` TEXT NOT NULL DEFAULT ''")
+        }
+    }
+
     fun init(context: Context) {
         appContext = context.applicationContext
         db = Room.databaseBuilder(appContext, AppDatabase::class.java, "focusguard.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+            .addMigrations(
+                MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7
+            )
             .build()
     }
 

@@ -59,6 +59,7 @@ import com.yinzijun.focusguard.service.FocusSessionService
 import com.yinzijun.focusguard.ui.common.PasscodeDialog
 import com.yinzijun.focusguard.ui.common.PermissionRow
 import com.yinzijun.focusguard.ui.common.rememberPermissionAction
+import com.yinzijun.focusguard.widget.Shortcuts
 import kotlinx.coroutines.delay
 
 private val DURATIONS = listOf(15, 25, 45, 60)
@@ -136,6 +137,11 @@ fun HomeScreen(modifier: Modifier = Modifier) {
     }
     LaunchedEffect(Unit) {
         repo.observeWeeklyLateNightPassed().collect { weeklyLateNight = it }
+    }
+
+    // 快捷方式的标签跟着上次选的分组 / 时长 / 硬模式走，改了就刷新
+    LaunchedEffect(minutes, breakMinutes, groupId, hardMode, groups.size) {
+        Shortcuts.refresh(context)
     }
 
     val requiredMissing = PermissionKind.entries.filter { it.required && status[it] != true }

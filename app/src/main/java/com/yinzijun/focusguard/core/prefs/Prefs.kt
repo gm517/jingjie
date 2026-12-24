@@ -24,6 +24,7 @@ object Prefs {
     private const val KEY_PASSCODE = "passcode"
     private const val KEY_PASS_GATE = "pass_gate"
     private const val KEY_PASS_SENTENCE = "pass_sentence"
+    private const val KEY_PASS_FRICTION_MODE = "pass_friction_mode"
     private const val KEY_LOCK_AFTER = "lock_after"
     private const val KEY_FOCUS_GROUP = "focus_group"
     private const val KEY_FOCUS_MINUTES = "focus_minutes"
@@ -178,6 +179,15 @@ object Prefs {
     var lockAfterSeconds: Int
         get() = sp.getInt(KEY_LOCK_AFTER, 60)
         set(value) = sp.edit().putInt(KEY_LOCK_AFTER, value).apply()
+
+    /** 放行前的摩擦方式（三选一）：抄句子 / 解数学题 / 写一句理由。等待 10 秒三种都保留。 */
+    const val FRICTION_SENTENCE = "sentence"
+    const val FRICTION_MATH = "math"
+    const val FRICTION_REASON = "reason"
+
+    var passFrictionMode: String
+        get() = sp.getString(KEY_PASS_FRICTION_MODE, FRICTION_SENTENCE) ?: FRICTION_SENTENCE
+        set(value) = sp.edit().putString(KEY_PASS_FRICTION_MODE, value).apply()
 
     /** 放行前要求抄写的那句话（可在设置里改，空则用默认）。 */
     const val PASS_SENTENCE = "我选择把时间留给更重要的事"

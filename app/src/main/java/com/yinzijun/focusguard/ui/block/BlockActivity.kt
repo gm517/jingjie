@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
@@ -49,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
@@ -59,6 +61,7 @@ import com.yinzijun.focusguard.core.guard.GuardState
 import com.yinzijun.focusguard.core.prefs.Prefs
 import com.yinzijun.focusguard.core.util.TimeUtil
 import kotlinx.coroutines.launch
+import kotlin.random.Random
 
 /**
  * 拦截页：深色全屏、一句主文案、一行数据、一个极慢的呼吸圆。
@@ -88,8 +91,8 @@ class BlockActivity : ComponentActivity() {
                     sessionId = sessionId,
                     detail = detail,
                     onClose = { recordAndClose(packageName, label, mode, sessionId) },
-                    onPass = { minutes ->
-                        recordPass(packageName, label, mode, sessionId, minutes)
+                    onPass = { minutes, reason ->
+                        recordPass(packageName, label, mode, sessionId, minutes, reason)
                         GuardState.grantPass(packageName, minutes)
                         finish()
                     }
@@ -123,7 +126,8 @@ class BlockActivity : ComponentActivity() {
         label: String,
         mode: String,
         sessionId: Long?,
-        minutes: Int
+        minutes: Int,
+        reason: String?
     ) {
         lifecycleScope.launch {
             Graph.guardRepository.log(
@@ -132,7 +136,8 @@ class BlockActivity : ComponentActivity() {
                 action = BlockEvent.ACTION_PASSED,
                 mode = mode,
                 sessionId = sessionId,
-                passMinutes = minutes
+                passMinutes = minutes,
+                passReason = reason.orEmpty()
             )
         }
     }
@@ -183,7 +188,7 @@ private fun BlockScreen(
     sessionId: Long?,
     detail: String?,
     onClose: () -> Unit,
-    onPass: (Int) -> Unit
+    onPass: (Int, String?) -> Unit
 ) {
     val isSleep = mode == BlockEvent.MODE_SLEEP
     val isPlan = mode == BlockEvent.MODE_PLAN
@@ -199,7 +204,7 @@ private fun BlockScreen(
     var pendingPass by remember { mutableStateOf<Int?>(null) }
 
     fun requestPass(minutes: Int) {
-        if (Prefs.passGate) pendingPass = minutes else onPass(minutes)
+        if (Prefs.passGate) pendingPass = minutes else onPass(minutes, null)
     }
 
     LaunchedEffect(Unit) {
@@ -230,9 +235,9 @@ private fun BlockScreen(
         PassGateDialog(
             minutes = minutes,
             onCancel = { pendingPass = null },
-            onConfirm = {
+            onConfirm = { reason ->
                 pendingPass = null
-                onPass(minutes)
+                onPass(minutes, reason)
             }
         )
     }
@@ -348,7 +353,11 @@ private fun BlockScreen(
                 Text(
                     text = when {
                         !hardMode && passesLeft > 0 -> if (Prefs.passGate) {
-                            "放行要等 10 秒再抄一句 · 这一轮还剩 $passesLeft 次"
+                            "放行要等 10 秒再" + when (Prefs.passFrictionMode) {
+                                Prefs.FRICTION_MATH -> "解一道题"
+                                Prefs.FRICTION_REASON -> "写一句理由"
+                                else -> "抄一句"
+                            } + " · 这一轮还剩 $passesLeft 次"
                         } else {
                             "放行会计入统计 · 这一轮还剩 $passesLeft 次"
                         }
@@ -364,15 +373,29 @@ private fun BlockScreen(
 }
 
 /**
- * 放行前的摩擦：先坐着等 10 秒，再把一句话原样抄一遍。
- * 目的不是刁难，而是把「点一下就进去」变成「点一下、等一会、写一行字」。
+ * 放行前的摩擦：先坐着等 10 秒，再完成三选一里选中的那一关——
+ * 抄一句长句 / 解一道两位数算式 / 写一句至少 10 个字的理由。
+ * 目的不是刁难，而是把「点一下就进去」变成「点一下、等一会、动一下脑子」。
  */
 @Composable
-private fun PassGateDialog(minutes: Int, onCancel: () -> Unit, onConfirm: () -> Unit) {
+private fun PassGateDialog(minutes: Int, onCancel: () -> Unit, onConfirm: (String?) -> Unit) {
     var remain by remember { mutableIntStateOf(10) }
+    val mode = remember { Prefs.passFrictionMode }
+
+    // 抄句子
     var typed by remember { mutableStateOf("") }
     val sentence = Prefs.effectivePassSentence
     val matched = typed.trim() == sentence
+
+    // 解数学题
+    var problem by remember { mutableStateOf(newMathProblem()) }
+    var mathInput by remember { mutableStateOf("") }
+    var mathWrong by remember { mutableStateOf(false) }
+
+    // 写理由
+    var reason by remember { mutableStateOf("") }
+    val reasonLen = reason.trim().length
+    val reasonOk = reasonLen >= 10
 
     LaunchedEffect(Unit) {
         while (remain > 0) {
@@ -381,9 +404,24 @@ private fun PassGateDialog(minutes: Int, onCancel: () -> Unit, onConfirm: () -> 
         }
     }
 
+    val canConfirm = remain == 0 && when (mode) {
+        Prefs.FRICTION_MATH -> mathInput.isNotBlank()
+        Prefs.FRICTION_REASON -> reasonOk
+        else -> matched
+    }
+
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text(if (remain > 0) "先等 10 秒" else "抄一遍这句话") },
+        title = {
+            Text(
+                when {
+                    remain > 0 -> "先等 10 秒"
+                    mode == Prefs.FRICTION_MATH -> "解一道题"
+                    mode == Prefs.FRICTION_REASON -> "写一句为什么想开"
+                    else -> "抄一遍这句话"
+                }
+            )
+        },
         text = {
             Column {
                 if (remain > 0) {
@@ -400,31 +438,118 @@ private fun PassGateDialog(minutes: Int, onCancel: () -> Unit, onConfirm: () -> 
                         modifier = Modifier.padding(top = 10.dp)
                     )
                 } else {
-                    Text(
-                        text = sentence,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(bottom = 10.dp)
-                    )
-                    OutlinedTextField(
-                        value = typed,
-                        onValueChange = { typed = it.take(40) },
-                        label = { Text("照抄上面这句") },
-                        singleLine = true,
-                        isError = typed.isNotEmpty() && !matched,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text(
-                        text = "确认之后会放行 $minutes 分钟，并记一次放行。",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 10.dp)
-                    )
+                    when (mode) {
+                        Prefs.FRICTION_MATH -> {
+                            Text(
+                                text = "${problem.a} × ${problem.b} ${problem.op} ${problem.c} = ?",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(bottom = 10.dp)
+                            )
+                            OutlinedTextField(
+                                value = mathInput,
+                                onValueChange = {
+                                    mathInput = it.filter { ch -> ch.isDigit() }.take(6)
+                                    mathWrong = false
+                                },
+                                label = { Text("填答案") },
+                                singleLine = true,
+                                isError = mathWrong,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                text = if (mathWrong) "答错了，换了一道新题，再来。" else "答错会换一道新题重来。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (mathWrong) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.padding(top = 10.dp)
+                            )
+                            Text(
+                                text = "确认之后会放行 $minutes 分钟，并记一次放行。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 10.dp)
+                            )
+                        }
+
+                        Prefs.FRICTION_REASON -> {
+                            OutlinedTextField(
+                                value = reason,
+                                onValueChange = { reason = it.take(80) },
+                                label = { Text("为什么现在要打开它") },
+                                placeholder = { Text("比如：回室友一条消息，回完就退") },
+                                minLines = 2,
+                                isError = reason.isNotEmpty() && !reasonOk,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                text = if (reasonOk) {
+                                    "这条理由会跟着放行记录一起存下来，看板时间轴里能看到。"
+                                } else {
+                                    "还差 ${10 - reasonLen} 个字（至少 10 个字）。"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 10.dp)
+                            )
+                            Text(
+                                text = "确认之后会放行 $minutes 分钟，并记一次放行。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
+
+                        else -> {
+                            Text(
+                                text = sentence,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(bottom = 10.dp)
+                            )
+                            OutlinedTextField(
+                                value = typed,
+                                onValueChange = { typed = it.take(40) },
+                                label = { Text("照抄上面这句") },
+                                singleLine = true,
+                                isError = typed.isNotEmpty() && !matched,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                text = "确认之后会放行 $minutes 分钟，并记一次放行。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 10.dp)
+                            )
+                        }
+                    }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm, enabled = remain == 0 && matched) {
+            TextButton(
+                onClick = {
+                    when (mode) {
+                        Prefs.FRICTION_MATH -> {
+                            if (mathInput.trim().toIntOrNull() == problem.answer) {
+                                onConfirm(null)
+                            } else {
+                                // 答错：换一道新题，清空输入，留在弹窗里重来
+                                mathWrong = true
+                                problem = newMathProblem()
+                                mathInput = ""
+                            }
+                        }
+                        Prefs.FRICTION_REASON -> onConfirm(reason.trim())
+                        else -> onConfirm(null)
+                    }
+                },
+                enabled = canConfirm
+            ) {
                 Text("放行 $minutes 分钟")
             }
         },
@@ -432,6 +557,19 @@ private fun PassGateDialog(minutes: Int, onCancel: () -> Unit, onConfirm: () -> 
             TextButton(onClick = onCancel) { Text("算了") }
         }
     )
+}
+
+private data class MathProblem(val a: Int, val b: Int, val c: Int, val op: Char) {
+    val answer: Int get() = if (op == '+') a * b + c else a * b - c
+}
+
+/** 两位数乘两位数再加 / 减一个数：心算要动一下脑子，但不至于卡死。 */
+private fun newMathProblem(): MathProblem {
+    val a = (11..19).random()
+    val b = (11..19).random()
+    val plus = Random.nextBoolean()
+    val c = if (plus) (1..99).random() else (1..(a * b - 10)).random()
+    return MathProblem(a, b, c, if (plus) '+' else '-')
 }
 
 /** 极慢呼吸圆：7 秒一次，用来把注意力从「马上打开」拉到「先呼吸一下」。 */

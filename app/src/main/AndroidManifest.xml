@@ -106,6 +106,19 @@
             </intent-filter>
         </receiver>
 
+        <!-- 主屏小组件：今日专注分钟 + 拦截/放行 + 当前阶段，点一下打开首页 -->
+        <receiver
+            android:name=".widget.JingjieWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/jingjie_widget_info" />
+        </receiver>
+
         <!-- 防卸载：激活后卸载前必须先停用它 -->
         <receiver
             android:name=".core.security.FocusAdminReceiver"

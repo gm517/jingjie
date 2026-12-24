@@ -11,6 +11,7 @@ import com.yinzijun.focusguard.core.prefs.Prefs
 import com.yinzijun.focusguard.core.security.AppLock
 import com.yinzijun.focusguard.core.sync.SyncConfig
 import com.yinzijun.focusguard.core.sync.SyncState
+import com.yinzijun.focusguard.widget.Shortcuts
 
 class FocusGuardApp : Application() {
 
@@ -26,6 +27,8 @@ class FocusGuardApp : Application() {
         // 每次进程起来都把计划边界重新钉一遍：系统可能已经清掉过闹钟（重启、省电策略）
         PlanAlarms.reschedule(this)
         AppLock.refresh()
+        // 动态快捷方式（长按图标）：标签跟着上次选的分组与时长走
+        Shortcuts.refresh(this)
 
         // 没配云端地址、或没登录，就一个字节都不往外发
         if (SyncConfig.available) {

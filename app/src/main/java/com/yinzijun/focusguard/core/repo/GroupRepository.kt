@@ -27,4 +27,7 @@ class GroupRepository(private val dao: GroupDao) {
 
     /** 删分组时外键会把组内 App 的 groupId 置空，App 本身不删。 */
     suspend fun delete(id: Long) = dao.delete(id)
+
+    /** 按 id 查分组名（小组件、快捷方式这类非 Compose 场景用）。 */
+    suspend fun nameOf(id: Long): String? = dao.all().firstOrNull { it.id == id }?.name
 }

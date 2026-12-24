@@ -66,6 +66,21 @@ interface EventDao {
     @Query("SELECT COUNT(*) FROM block_event WHERE action = 'PASSED' AND at >= :from AND at < :to")
     suspend fun countPassed(from: Long, to: Long): Int
 
+    /** 某段时间的拦截次数（一次性读取，小组件用）。 */
+    @Query("SELECT COUNT(*) FROM block_event WHERE action = 'BLOCKED' AND at >= :from AND at < :to")
+    suspend fun countBlocked(from: Long, to: Long): Int
+
+    /** 某段时间的全部流水（周报算复犯率用：放行之后 30 分钟内有没有同 App 的拦截）。 */
+    @Query("SELECT * FROM block_event WHERE at >= :from AND at < :to ORDER BY at ASC")
+    suspend fun eventsBetween(from: Long, to: Long): List<BlockEvent>
+
+    /** 某段时间的放行流水（看板时间轴显示放行记录与理由）。 */
+    @Query(
+        "SELECT * FROM block_event WHERE action = 'PASSED' AND at >= :from AND at < :to " +
+            "ORDER BY at DESC"
+    )
+    suspend fun passedBetween(from: Long, to: Long): List<BlockEvent>
+
     /** 多设备同步：还没上传的记录。 */
     @Query("SELECT * FROM block_event WHERE synced = 0 ORDER BY id LIMIT :limit")
     suspend fun pendingSync(limit: Int = 500): List<BlockEvent>

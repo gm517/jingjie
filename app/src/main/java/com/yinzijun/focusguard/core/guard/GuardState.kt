@@ -158,6 +158,7 @@ object GuardState {
         } else {
             tickSleepWindow()
         }
+        com.yinzijun.focusguard.widget.JingjieWidget.refresh(context)
     }
 
     fun tickSleepWindow(now: Long = System.currentTimeMillis()) {

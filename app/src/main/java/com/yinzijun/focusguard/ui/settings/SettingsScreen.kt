@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -137,7 +139,7 @@ fun SettingsScreen(onReplayOnboarding: () -> Unit) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(text = "关于", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = "静界 0.6.3（分组专注 + 放松循环 + 多设备同步 + 应用锁 + 精确闹钟 + 放行摩擦）",
+                    text = "静界 ${com.yinzijun.focusguard.BuildConfig.VERSION_NAME}（分组专注 + 放松循环 + 小组件 + 快捷方式 + 摩擦三选一 + 周报 + 多设备同步）",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp)
@@ -334,11 +336,17 @@ private fun LockCard() {
     }
 }
 
-/** 放行摩擦的开关。默认开着——这个功能存在的意义就是别让它太顺。 */
+/** 放行摩擦的开关与三选一（抄句子 / 解数学题 / 写理由）。默认开着——这功能的意义就是别让它太顺。 */
 @Composable
 private fun FrictionCard() {
     var gate by remember { mutableStateOf(Prefs.passGate) }
     var sentence by remember { mutableStateOf(Prefs.passSentence) }
+    var mode by remember { mutableStateOf(Prefs.passFrictionMode) }
+
+    fun pick(value: String) {
+        mode = value
+        Prefs.passFrictionMode = value
+    }
 
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -346,7 +354,7 @@ private fun FrictionCard() {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(text = "放行摩擦", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = "点「这次是正事」之后要先等 10 秒，再把下面这句抄一遍才放行。",
+                        text = "点「这次是正事」之后要先等 10 秒，再完成下面选中的那一关才放行。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 6.dp)
@@ -361,28 +369,102 @@ private fun FrictionCard() {
                 )
             }
 
-            OutlinedTextField(
-                value = sentence,
-                onValueChange = { sentence = it; Prefs.passSentence = it },
-                label = { Text("要抄的那句话") },
-                placeholder = { Text(Prefs.PASS_SENTENCE) },
-                minLines = 2,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp)
-            )
             Text(
-                text = "留空就用默认那句。抄写不区分多余空格，但要一字不差。",
-                style = MaterialTheme.typography.labelSmall,
+                text = "等待 10 秒之后的摩擦方式（三选一）",
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp)
+                modifier = Modifier.padding(top = 14.dp)
             )
+            FrictionOption(
+                title = "抄一遍长句",
+                desc = "把下面这句话一字不差抄一遍",
+                selected = mode == Prefs.FRICTION_SENTENCE,
+                onClick = { pick(Prefs.FRICTION_SENTENCE) }
+            )
+            FrictionOption(
+                title = "解一道数学题",
+                desc = "两位数乘两位数再加 / 减一个数，答错换一道新题",
+                selected = mode == Prefs.FRICTION_MATH,
+                onClick = { pick(Prefs.FRICTION_MATH) }
+            )
+            FrictionOption(
+                title = "写一句理由",
+                desc = "至少 10 个字，写下的理由会跟着放行记录存下来",
+                selected = mode == Prefs.FRICTION_REASON,
+                onClick = { pick(Prefs.FRICTION_REASON) }
+            )
+
+            when (mode) {
+                Prefs.FRICTION_SENTENCE -> {
+                    OutlinedTextField(
+                        value = sentence,
+                        onValueChange = { sentence = it; Prefs.passSentence = it },
+                        label = { Text("要抄的那句话") },
+                        placeholder = { Text(Prefs.PASS_SENTENCE) },
+                        minLines = 2,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp)
+                    )
+                    Text(
+                        text = "留空就用默认那句。抄写不区分多余空格，但要一字不差。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+
+                Prefs.FRICTION_MATH -> {
+                    Text(
+                        text = "例：17 × 23 + 45 = ?  答错会换一道新题重来，不扣这一轮的放行次数。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 10.dp)
+                    )
+                }
+
+                else -> {
+                    Text(
+                        text = "放行时写的理由会和这条放行记录一起存在本机，看板的时间轴里能看到当时写了什么。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 10.dp)
+                    )
+                }
+            }
 
             Text(
                 text = "硬模式与额度用完的页面本来就没有放行按钮，不受这个开关影响。",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 10.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun FrictionOption(
+    title: String,
+    desc: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = desc,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.yinzijun.focusguard.core.data.Graph
+import com.yinzijun.focusguard.core.data.entity.BlockEvent
 import com.yinzijun.focusguard.core.data.entity.FocusSession
 import com.yinzijun.focusguard.core.data.entity.HeatCell
 import com.yinzijun.focusguard.core.repo.StatsRepository
@@ -93,6 +94,7 @@ fun StatsScreen(wide: Boolean) {
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    WeeklyCard(data.week)
                     TodayCard(data)
                     HeatCard(data.heat, data.heatMax)
                 }
@@ -101,15 +103,16 @@ fun StatsScreen(wide: Boolean) {
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     UsageCard(data.usage)
-                    TimelineCard(data.sessions)
+                    TimelineCard(data.sessions, data.passesToday)
                 }
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                WeeklyCard(data.week)
                 TodayCard(data)
                 HeatCard(data.heat, data.heatMax)
                 UsageCard(data.usage)
-                TimelineCard(data.sessions)
+                TimelineCard(data.sessions, data.passesToday)
             }
         }
 
@@ -119,6 +122,62 @@ fun StatsScreen(wide: Boolean) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+/** 本周报告：一句话结论 + 专注 / 拦截 / 复犯率 + 最常被拦 App。 */
+@Composable
+private fun WeeklyCard(week: StatsRepository.WeeklyReport) {
+    val focusMin = week.focusMillis / 60_000L
+    val lastMin = week.lastWeekFocusMillis / 60_000L
+    val diffMin = focusMin - lastMin
+    val diffText = when {
+        diffMin > 0 -> "较上周 +$diffMin 分钟"
+        diffMin < 0 -> "较上周 $diffMin 分钟"
+        else -> "与上周持平"
+    }
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(text = "本周报告", style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = if (week.passed == 0) {
+                    "本周还没有放行记录——要么没被拦过，要么一次都没松口。"
+                } else {
+                    "本周放行 ${week.passed} 次，其中 ${week.lateNightPassed} 次在 23 点后"
+                },
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 14.dp)
+            ) {
+                Metric("专注", "$focusMin", "分钟", MaterialTheme.colorScheme.primary)
+                Metric("拦截", "${week.blocked}", "次", MaterialTheme.colorScheme.onSurface)
+                Metric(
+                    "复犯率",
+                    if (week.passed == 0) "—" else "${week.relapseRatePercent}",
+                    if (week.passed == 0) "" else "%",
+                    MaterialTheme.colorScheme.tertiary
+                )
+            }
+            Text(
+                text = (if (focusMin == 0L && lastMin == 0L) "本周还没有专注记录" else diffText) +
+                    " · " + (week.topBlockedLabel?.let { "最常被拦：$it" } ?: "本周还没有拦截"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 14.dp)
+            )
+            Text(
+                text = "复犯率 = 放行后 30 分钟内同一 App 又被拦下的比例（${week.relapseCount}/${week.passed}）。" +
+                    "深夜按 23 点到次日 6 点算。",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+        }
     }
 }
 
@@ -342,7 +401,7 @@ private fun GroupChip(name: String?, colorHex: String?) {
 }
 
 @Composable
-private fun TimelineCard(sessions: List<FocusSession>) {
+private fun TimelineCard(sessions: List<FocusSession>, passes: List<BlockEvent>) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(text = "专注时间轴", style = MaterialTheme.typography.titleMedium)
@@ -438,6 +497,46 @@ private fun TimelineCard(sessions: List<FocusSession>) {
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                    }
+                }
+            }
+
+            if (passes.isNotEmpty()) {
+                Text(
+                    text = "今天的放行",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(top = 18.dp)
+                )
+                Column(
+                    modifier = Modifier.padding(top = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    passes.forEach { pass ->
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(MaterialTheme.colorScheme.tertiary)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "${TimeUtil.formatClock(pass.at)} 放行了 ${pass.label}" +
+                                        if (pass.passMinutes > 0) " ${pass.passMinutes} 分钟" else "",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (pass.passReason.isNotBlank()) {
+                                Text(
+                                    text = "「${pass.passReason}」",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 15.dp, top = 2.dp)
+                                )
+                            }
                         }
                     }
                 }

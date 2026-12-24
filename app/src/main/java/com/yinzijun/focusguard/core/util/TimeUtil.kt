@@ -52,6 +52,10 @@ object TimeUtil {
         return if (m > 0) "${m} 分 ${String.format("%02d", s)} 秒" else "${s} 秒"
     }
 
+    /** 时间戳 → 当天第几个小时（0–23）。 */
+    fun hourOf(millis: Long): Int =
+        LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), zone).hour
+
     /** 时间戳 → 「14:05」。 */
     fun formatClock(millis: Long): String =
         LocalDateTime.ofInstant(Instant.ofEpochMilli(millis), zone)
