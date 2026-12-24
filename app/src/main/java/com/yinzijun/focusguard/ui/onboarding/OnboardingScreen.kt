@@ -18,6 +18,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.yinzijun.focusguard.core.permission.OemPermissions
 import com.yinzijun.focusguard.core.permission.PermissionChecker
 import com.yinzijun.focusguard.core.permission.PermissionKind
 import com.yinzijun.focusguard.ui.common.PermissionRow
@@ -88,29 +90,38 @@ fun OnboardingScreen(onDone: () -> Unit) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             }
 
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    modifier = Modifier.padding(top = 16.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "OriginOS 还要手动两步",
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Text(
-                            text = "这两步系统不给接口，只能你自己点，但漏了它们拦截会静默失效。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 6.dp)
-                        )
-                        Text(
-                            text = "1. 设置 → 应用与权限 → 权限管理 → 权限 → 自启动，打开静界\n" +
-                                "2. 多任务界面把静界的卡片下拉加锁（最容易被忽略的一步）",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 10.dp)
-                        )
+            if (OemPermissions.needsBackgroundPopup) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        modifier = Modifier.padding(top = 16.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = OemPermissions.cardTitle,
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = "这几步系统不给接口，只能你自己点，但漏了它们拦截会静默失效（尤其第 1 步）。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                            Text(
+                                text = "1. " + OemPermissions.backgroundPopupStep + "\n" +
+                                    "2. 自启动：设置 → 应用与权限 → 权限管理 → 权限 → 自启动，打开静界\n" +
+                                    "3. 多任务界面把静界的卡片下拉加锁（最容易被忽略的一步）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 10.dp)
+                            )
+                            TextButton(
+                                onClick = { OemPermissions.openBackgroundPopupSettings(context) },
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                Text(OemPermissions.openLabel)
+                            }
+                        }
                     }
                 }
             }

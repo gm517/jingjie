@@ -33,8 +33,8 @@ android {
         applicationId = "com.yinzijun.focusguard"
         minSdk = 33
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.7.0"
+        versionCode = 5
+        versionName = "0.7.1"
 
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseKey\"")

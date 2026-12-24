@@ -102,7 +102,7 @@ class FocusAccessibilityService : AccessibilityService() {
             detail = verdict.detail
         )
         runCatching { startActivity(intent) }
-            .onFailure { Log.w(TAG, "拉起拦截页失败（检查悬浮窗权限）", it) }
+            .onFailure { Log.w(TAG, "拉起拦截页失败（检查悬浮窗 / 后台弹出界面权限）", it) }
     }
 
     override fun onInterrupt() {

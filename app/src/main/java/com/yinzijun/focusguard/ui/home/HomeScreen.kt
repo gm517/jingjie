@@ -51,6 +51,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.yinzijun.focusguard.core.data.Graph
 import com.yinzijun.focusguard.core.guard.GuardState
+import com.yinzijun.focusguard.core.permission.OemPermissions
 import com.yinzijun.focusguard.core.permission.PermissionChecker
 import com.yinzijun.focusguard.core.permission.PermissionKind
 import com.yinzijun.focusguard.core.prefs.Prefs
@@ -268,6 +269,30 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                             granted = status[kind] == true,
                             onOpen = { onPermission(kind) }
                         )
+                    }
+                    if (OemPermissions.needsBackgroundPopup) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "后台弹出界面（${if (OemPermissions.isVivo) "OriginOS" else "国产系统"}必开）",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = "这一项系统不给接口，静界读不到它的状态，只能你自己去开。没开时，" +
+                                        "专注中打开受管 App 不会被拦下，也不会报任何错。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
+                            TextButton(onClick = { OemPermissions.openBackgroundPopupSettings(context) }) {
+                                Text("去设置")
+                            }
+                        }
                     }
                 }
             }
@@ -641,7 +666,11 @@ fun HomeScreen(modifier: Modifier = Modifier) {
             ) {
                 Spacer(Modifier.width(2.dp))
                 Text(
-                    text = "全程离线：应用没有网络权限，所有记录只存在这台设备上。",
+                    text = if (com.yinzijun.focusguard.BuildConfig.SUPABASE_URL.isBlank()) {
+                        "全程离线：这一版没有配置云端地址，所有记录只存在这台设备上。"
+                    } else {
+                        "记录只存在这台设备上；只有你在设置里主动登录多设备同步后才会联网。"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

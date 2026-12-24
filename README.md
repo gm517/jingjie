@@ -6,7 +6,7 @@
 
 ## 下载安装
 
-**[⬇ 下载 0.7.0 APK](https://github.com/gm517/jingjie/releases/latest)**（28 MB，正式签名，直接装）
+**[⬇ 下载 0.7.1 APK](https://github.com/gm517/jingjie/releases/latest)**（28 MB，正式签名，直接装）
 
 > 公开仓库发布的这一版是**纯本地版**：没有内置任何云端地址，不联网、不消耗任何人的服务器额度；记录全部留在本机。想用「多设备同步」请按下面「多设备同步」一节的步骤自建一个自己的 Supabase 再编译。
 
@@ -66,6 +66,12 @@ M0 – M5 已完成（骨架 + 权限向导 + 防护自检 + 分组 + 一键专�
 - **长按图标快捷方式**：「开始专注」按上次选的分组、时长、放松时长与硬模式直接开始；「结束循环」一条搞定；改选项后快捷方式标签跟着变
 - **正式签名与纯本地公开版**：Release 包改用正式签名密钥（keystore 在工程外，密码只在本机 `local.properties`，不进 git）；GitHub 发布的包用 `-PnoSync=true` 编译，Supabase 地址与 anon key 留空，陌生人下载不消耗作者额度
 - 另外核对了 0.6.3 的待办：「放松通知栏的跳过放松按钮」在 0.6.3 代码里其实已经实现（`FocusSessionService` 的 break 通知带两个 action），这次在模拟器上实测通过并删掉了误记的待办
+
+0.7.1 是真机复验补出来的一个**静默失效**修复：
+
+- **「后台弹出界面」权限提示**：vivo / iQOO（OriginOS）、小米 / 红米（HyperOS）、OPPO / 一加（ColorOS）、华为 / 荣耀会把应用在后台拉起 Activity 的行为单独卡一道「后台弹出界面」开关。它没开时，无障碍服务里 `startActivity(拦截页)` 不抛异常、拦截页也不出现——专注中打开受管 App 像什么都没发生。0.7.1 在首页「防护状态」卡与首次引导里按机型加一行「后台弹出界面（必开）」的说明与「去设置」按钮（vivo 实测可直达权限管理页）；这个开关系统没有读取接口，所以只能提示，不能自动检测
+- 首页底部那行「全程离线」改为按构建区分：纯本地公开版说「没配云端地址」，带 Supabase 配置的版本说「只有主动登录同步后才会联网」
+- 0.7.0 其余功能不变
 
 ## 多设备同步（0.6.0，可选）
 
@@ -159,14 +165,17 @@ $env:JAVA_HOME='C:\Program Files\Android\Android Studio\jbr'
 
 产物：`app/build/outputs/apk/debug/app-debug.apk`
 
-## 安装后必做的四步（OriginOS / iQOO）
+## 安装后必做的五步（OriginOS / iQOO）
 
 这两台机器（Neo8、Pad5 Pro）都是 OriginOS，权限不给全，拦截会静默失效：
 
-1. 设置 → 应用与权限 → 权限管理 → 权限 → 自启动，打开「静界」
-2. 设置 → 电池 → 后台耗电管理 → 静界 → 允许后台高耗电
-3. 多任务界面把「静界」卡片下拉加锁（最容易被忽略）
-4. 允许「显示在其他应用上层」
+1. 设置 → 应用 → 权限管理 → 顶部「权限」→ 后台弹出界面，打开「静界」（**最容易漏的一步**：不开它，首页五项全绿、专注也正常跑，但打开受管 App 就是不被拦，也不报错）
+2. 设置 → 应用与权限 → 权限管理 → 权限 → 自启动，打开「静界」
+3. 设置 → 电池 → 后台耗电管理 → 静界 → 允许后台高耗电
+4. 多任务界面把「静界」卡片下拉加锁（最容易被忽略）
+5. 允许「显示在其他应用上层」
+
+首页「防护状态」卡对 vivo / 小米 / OPPO / 华为 / 荣耀机型会把第 1 步单独列出来，附一个「去设置」按钮。
 
 ## 关键设计约束
 
@@ -229,6 +238,7 @@ $env:JAVA_HOME='C:\Program Files\Android\Android Studio\jbr'
 - 长按图标的快捷方式用 `ShortcutManagerCompat.setDynamicShortcuts`，Intent 走已经 export 的 MainActivity（自定义 action），在 `onCreate` / `onNewIntent` 里分发后把 action 改成 `MAIN` 再 `finish()`，不额外暴露广播接口。
 - `adb shell` 不能启动未导出的 FocusSessionService（`Requires permission not exported`），模拟器又是 production build 不能 `adb root`；验证 1 分钟短循环时是靠 `run-as` 改 `shared_prefs/focusguard_prefs.xml` 里的 `focus_minutes / focus_break`，`am force-stop` 之后再用 `settings put secure enabled_accessibility_services` 把无障碍补回来。注意 adb shell 里 `run-as ... sh -c 'cat > 文件'` 的引号必须整段作为单个参数传，否则 `>` 会被外层 shell 吃掉变成 Permission denied。
 - 0.7.0 模拟器实测时 `am force-stop` 后无障碍被系统清掉，首页显示「不可拦截」；重新 `settings put secure enabled_accessibility_services 包名/包名.service.FocusAccessibilityService` + `accessibility_enabled 1` 即可恢复，不用重装。
+- 0.7.1 真机（iQOO Neo8 / OriginOS）排查记：拦截第一次成功、关掉拦截页再开抖音就不再被拦，且 `logcat` 里静界自己的日志几乎看不到。把诊断写进 `files/diag.log` 才看到真相——`evaluate` 判了 `blocked=true`，`startActivity(BlockActivity)` 也没抛异常，但 `topResumedActivity` 仍是抖音：**OriginOS 的「后台弹出界面」开关（设置 → 应用 → 权限管理 → 顶部「权限」→ 后台弹出界面 → 静界）没开时，后台 `startActivity` 被系统静默吞掉**。第一次能拦只是因为刚离开静界前台、系统还在宽限期。这个开关没有 `appops` / `settings` 读取接口，`com.vivo.permissionmanager` 也不给第三方查，所以只能在首页与引导里按机型提示 + 用 `com.vivo.permissionmanager/.activity.PurviewTabActivity` 直接跳权限管理页（实测可拉起，落在「应用」标签，用户需自己切到「权限」）。模拟器与 AOSP 没有这道策略，所以模拟器全绿也不能替代真机复验。
 
 ## 代码结构
 
@@ -238,7 +248,7 @@ app/src/main/java/com/yinzijun/focusguard/
 ├── FocusGuardApp.kt           Application，初始化本地存储 + GuardState.bootstrap
 ├── core/
 │   ├── design/                配色、字体、主题
-│   ├── permission/            五项系统授权的检测、跳转与运行时请求
+│   ├── permission/            五项系统授权的检测、跳转与运行时请求；OemPermissions 记国产 ROM 的「后台弹出界面」说明与跳转
 │   ├── prefs/                 轻量开关存储（自律模式、睡眠屏蔽、硬模式、拦截页文案、放行额度）
 │   ├── util/                  时间工具（当日/本周起点、时段判断、倒计时与时长格式化）
 │   ├── usage/                 UsageReader：用 UsageEvents 自算今日各 App 前台时长
